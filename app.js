@@ -1,0 +1,30 @@
+'use strict';
+const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
+const catalog={'Taglio & styling':[25,30],'Fade & restyling':[30,45],Barba:[18,20],'Taglio & barba':[40,60],'Shampoo & piega':[20,30]};
+const form=$('#booking-form'), svc=$('#booking-service'), stylist=$('#stylist'), day=$('#booking-date'), times=$('#times'), error=$('#time-error');
+let stage=0, selectedTime='', maxStep=0;
+function localDate(d){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
+function parseDate(s){return new Date(s+'T12:00:00')}
+const today=new Date(), limit=new Date();limit.setDate(today.getDate()+45);day.min=localDate(today);day.max=localDate(limit);
+function firstDate(){let d=new Date();d.setDate(d.getDate()+1);while([0,1].includes(d.getDay()))d.setDate(d.getDate()+1);return localDate(d)}
+day.value=firstDate();
+function summary(){let s=catalog[svc.value], el=$('#service-summary');el.hidden=!s;if(s)el.textContent=svc.value+' · '+s[1]+' min · €'+s[0]}
+function dateLabel(){return parseDate(day.value).toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'})}
+function stageTo(n){stage=n;maxStep=Math.max(maxStep,n);$$('.panel').forEach(p=>p.hidden=Number(p.dataset.panel)!==n);$$('.step').forEach((b,i)=>{b.classList.toggle('active',i===n);b.disabled=i>maxStep||n===3;if(i===n)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current')});if(n===1)renderTimes();if(n===2){let el=$('#final-summary');el.textContent='';let b=document.createElement('b');b.textContent=svc.value+' · '+catalog[svc.value][0]+' €';el.append(b,document.createTextNode(dateLabel()+' alle '+selectedTime+' · '+stylist.value))}}
+function renderTimes(){times.replaceChildren();error.textContent='';if(!day.value||day.value<day.min||day.value>day.max||[0,1].includes(parseDate(day.value).getDay())){selectedTime='';error.textContent='Scegli una data da martedì a sabato.';return}const all=['09:00','09:30','10:00','10:45','11:30','12:00','14:00','14:45','15:30','16:30','17:30','18:30'];const pivot=parseDate(day.value).getDate()+stylist.selectedIndex;const now=new Date();let found=false;all.forEach((v,i)=>{const [h,m]=v.split(':').map(Number);let opening=parseDate(day.value);opening.setHours(h,m,0,0);let unavailable=(i+pivot)%5===0||opening<=now||h*60+m+(catalog[svc.value]?.[1]||30)>19*60+30;let b=document.createElement('button');b.type='button';b.className='time';b.textContent=v;b.disabled=unavailable;b.setAttribute('aria-pressed',String(!unavailable&&v===selectedTime));if(!unavailable&&v===selectedTime)found=true;b.addEventListener('click',()=>{selectedTime=v;$$('.time').forEach(t=>t.setAttribute('aria-pressed',String(t===b)));error.textContent='' });times.append(b)});if(!found)selectedTime=''}
+function changeSelection(){maxStep=0;selectedTime='';summary();if(stage===0)stageTo(0)}
+svc.addEventListener('change',changeSelection);stylist.addEventListener('change',changeSelection);day.addEventListener('change',()=>{selectedTime='';maxStep=1;stageTo(1)});
+$('#next-one').addEventListener('click',()=>{if(svc.reportValidity())stageTo(1)});
+$('#next-two').addEventListener('click',()=>{if(!day.reportValidity()||!selectedTime){error.textContent='Seleziona un orario disponibile per continuare.';return}stageTo(2)});
+$$('.back').forEach(b=>b.addEventListener('click',()=>stageTo(stage-1)));
+$$('.step').forEach(b=>b.addEventListener('click',()=>{let n=Number(b.dataset.step);if(n<=stage)stageTo(n);else if(n===1&&svc.reportValidity())stageTo(1);else if(n===2&&svc.value&&selectedTime)stageTo(2)}));
+$$('.service').forEach(b=>b.addEventListener('click',()=>{svc.value=b.dataset.service;maxStep=0;selectedTime='';summary();stageTo(0);$('#prenota').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}));
+form.addEventListener('submit',e=>{e.preventDefault();if(stage!==2||!form.reportValidity()||!selectedTime)return;$('#confirmation-text').textContent=svc.value+' · '+dateLabel()+' alle '+selectedTime+'.';$('#booking-name').value='';$('#booking-email').value='';stageTo(3)});
+$('#reset-booking').addEventListener('click',()=>{form.reset();day.value=firstDate();selectedTime='';maxStep=0;summary();stageTo(0)});
+$('#contact-form').addEventListener('submit',e=>{e.preventDefault();if(!e.target.reportValidity())return;e.target.reset();let result=$('#contact-result');result.hidden=false;result.textContent='Richiesta : il modulo è pronto per essere collegato a un indirizzo email. Nessun messaggio è stato inviato.'});
+const dialog=$('#info-dialog');function info(title,copy){$('#dialog-title').textContent=title;$('#dialog-copy').textContent=copy;dialog.showModal()}
+$$('.contact-action').forEach(b=>b.addEventListener('click',()=>info(b.dataset.channel,'Questo è un . Nel sito del cliente questo pulsante sarà collegato direttamente al numero reale di '+(b.dataset.channel==='WhatsApp'?'WhatsApp.':'telefono.'))));
+$('#privacy').addEventListener('click',()=>info('Informativa ','Questo sito è un prototipo commerciale di un’Servizi su appuntamento. I moduli funzionano esclusivamente nel browser, non inviano né conservano informazioni. Per la versione definitiva verrà predisposta l’informativa del titolare del trattamento.'));
+$$('.dialog-close,.dialog-done').forEach(b=>b.addEventListener('click',()=>dialog.close()));
+const toggle=$('.nav-toggle'), nav=$('#navigation');toggle.addEventListener('click',()=>{const open=nav.classList.toggle('open');toggle.setAttribute('aria-expanded',String(open));toggle.setAttribute('aria-label',open?'Chiudi menu':'Apri menu')});nav.querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>{nav.classList.remove('open');toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-label','Apri menu')}));
+if('IntersectionObserver' in window)new IntersectionObserver(items=>items.forEach(item=>$('.mobile-book').classList.toggle('hide',item.isIntersecting)),{threshold:0.1}).observe($('#prenota'));
